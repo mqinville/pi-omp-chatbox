@@ -109,7 +109,8 @@ export class Thumbnails {
 		const size = fitCells(att.width, att.height, CARD_COLS, CARD_ROWS, cell);
 		const key = `${size.cols}x${size.rows}`;
 		// A full redraw in fullscreen mode may delete placements: send again after one.
-		const redraws = (tui as unknown as { fullRedrawCount?: number }).fullRedrawCount;
+		const t = tui as unknown as { fullRedraws?: number; fullRedrawCount?: number };
+		const redraws = t.fullRedraws ?? t.fullRedrawCount;
 		if (redraws !== this.redraws) {
 			this.redraws = redraws;
 			this.sent.clear();
