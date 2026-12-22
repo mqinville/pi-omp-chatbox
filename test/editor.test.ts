@@ -257,3 +257,28 @@ test("readable export round-trips chips (Ctrl+G, editor swaps)", () => {
 	editor.plainExport = true;
 	assert.equal(editor.getExpandedText(), `see ${"x\n".repeat(20)} please`);
 });
+
+test("/reload keeps the draft: lines below the command, or the draft a history recall replaced", () => {
+	resetRegistryForTests();
+	const host = makeHost();
+	const editor = makeEditor(host);
+	let submitted = "";
+	editor.onSubmit = (t) => {
+		submitted = t;
+	};
+	const { token } = (() => {
+		const att = addPaste({ n: 1, text: "p\n".repeat(30), wrapped: false });
+		return { token: encodeToken(att, NERD) };
+	})();
+	editor.setText(`/reload\nmy draft ${token}`);
+	editor.handleInput(KEY.enter);
+	assert.equal(submitted, "/reload");
+	assert.equal(host.stashed.at(-1), `my draft ${token}`);
+	editor.addToHistory("/reload");
+	editor.handleInput("draft two");
+	editor.handleInput(KEY.home);
+	editor.handleInput("\x1b[A"); // up: recall /reload from history
+	assert.equal(editor.getText(), "/reload");
+	editor.handleInput(KEY.enter);
+	assert.equal(host.stashed.at(-1), "draft two");
+});

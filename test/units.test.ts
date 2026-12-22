@@ -262,6 +262,14 @@ test("transcript: pastes collapse to chips, images to image chips", () => {
 		image: (n) => `<I${n}>`,
 	});
 	assert.equal(out, "Here: <P1 +145 lines>\nand <P2 +20 lines> see <I1>");
+	const same = lines(30);
+	const both = `${same} then <attachment id="2">\n${same}\n</attachment>`;
+	const twice = [makeRecord(same, 1, "+30 lines"), makeRecord(`<attachment id="2">\n${same}\n</attachment>`, 2, "+30 lines")];
+	assert.equal(
+		collapseMessage(both, twice, { paste: (n) => `<P${n}>`, image: (n) => `<I${n}>` }),
+		"<P1> then <P2>",
+		"a wrapped copy of an inline paste collapses as the wrapped chip",
+	);
 	assert.equal(collapseMessage("unrelated", records, { paste: () => "", image: () => "" }), "unrelated");
 });
 

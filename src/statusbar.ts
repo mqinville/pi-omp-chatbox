@@ -209,7 +209,8 @@ export function gaugeMinWidth(state: BarState, icons: IconSet): number {
 export function renderGauge(state: BarState, icons: IconSet, paint: Paint, width: number): string {
 	if (width <= 0) return "";
 	const lit = (s: string) => paint.border(s);
-	const dim = (s: string) => paint.fg("dim", s);
+	const dim = (s: string) => paint.fg("borderMuted", s);
+	const label = (s: string) => paint.fg("muted", s);
 	const { pct, win } = gaugeLabels(state, icons);
 	const pctW = visibleWidth(pct);
 	const winW = visibleWidth(win);
@@ -232,7 +233,7 @@ export function renderGauge(state: BarState, icons: IconSet, paint: Paint, width
 			pctColor(pct) +
 			lit(RULE.repeat(Math.min(litAfter, rest))) +
 			dim(RULE.repeat(Math.max(0, rest - litAfter))) +
-			dim(win) +
+			label(win) +
 			dim(RULE)
 		);
 	}

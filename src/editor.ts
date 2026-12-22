@@ -63,6 +63,8 @@ export interface ChatboxHost {
 	prepareImage(att: Attachment): void;
 	/** The editor was created or replaced. */
 	attach(editor: ChatboxEditor, tui: TUI): void;
+	/** Keep the draft that a `/reload` or `/chatbox` command replaced, to put it back afterwards. */
+	stashDraft(text: string): void;
 }
 
 type Segment = { segment: string; index: number; input: string; isWordLike?: boolean };
@@ -78,6 +80,8 @@ export class ChatboxEditor extends CustomEditor {
 	private innerWidth = 1;
 	/** getExpandedText returns paths and full text instead of readable labels (for `/chatbox off`). */
 	plainExport = false;
+	/** The last draft that was not a slash command (a history recall of `/reload` replaces it). */
+	private lastDraft = "";
 
 	constructor(tui: TUI, theme: EditorTheme, keybindings: KeybindingsManager, host: ChatboxHost) {
 		super(tui, theme, keybindings, { paddingX: 0 });
@@ -217,6 +221,7 @@ export class ChatboxEditor extends CustomEditor {
 		const rest = this.pasteBuffer.slice(end + PASTE_END.length);
 		this.pasteBuffer = null;
 		if (content.length > 0) this.handlePastedText(content);
+		this.trackDraft();
 		if (rest.length > 0) this.handleInput(rest);
 	}
 
@@ -225,9 +230,32 @@ export class ChatboxEditor extends CustomEditor {
 		const submit = kb.matches(data, "tui.input.submit") && !this.isShowingAutocomplete();
 		const followUp = kb.matches(data, "app.message.followUp");
 		if ((submit && !this.backslashBeforeCursor()) || followUp) {
+			this.stashForCommand();
 			if (!this.prepareSubmit()) return;
 		}
 		super.handleInput(data);
+		this.trackDraft();
+	}
+
+	/**
+	 * `/reload`, `/new`, `/resume` and `/chatbox` replace the draft. Keep it: either
+	 * the draft the command replaced (a history recall), or the lines typed below it.
+	 */
+	private stashForCommand(): void {
+		const text = this.getText().trim();
+		const lines = text.split("\n");
+		const first = lines[0]!.trim();
+		if (/^\/(reload|new|resume)$/.test(first) && lines.length > 1) {
+			this.host.stashDraft(lines.slice(1).join("\n").replace(/^\s*\n/, ""));
+			this.replaceDraft(first);
+			return;
+		}
+		if (/^\/(reload|new|resume|chatbox)(\s|$)/.test(text) && lines.length === 1) this.host.stashDraft(this.lastDraft);
+	}
+
+	private trackDraft(): void {
+		const text = this.getText();
+		if (!text.trimStart().startsWith("/")) this.lastDraft = text;
 	}
 
 	private backslashBeforeCursor(): boolean {

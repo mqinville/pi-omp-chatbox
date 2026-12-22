@@ -11,6 +11,7 @@ import { truncateToWidth } from "@earendil-works/pi-tui";
 import {
 	attachmentsIn,
 	expandForModel,
+	expandToPlain,
 	findTokens,
 	fromReadable,
 	rememberSubmitted,
@@ -29,10 +30,17 @@ import { collapseMessage, isPasteRecord, LruCache, makeRecord, PASTE_ENTRY, type
 const WIDGET_KEY = "omp-chatbox-cards";
 const STATE_KEY = Symbol.for("pi-omp-chatbox.state.v1");
 
-/** Survives /reload: whether the chatbox is on. */
-function globalState(): { enabled: boolean } {
+interface GlobalState {
+	enabled: boolean;
+	/** Draft replaced by a `/reload` or `/chatbox` command, put back afterwards. */
+	stash?: string;
+	stashAt?: number;
+}
+
+/** Survives /reload: whether the chatbox is on, and a stashed draft. */
+function globalState(): GlobalState {
 	const g = globalThis as Record<symbol, unknown>;
-	let s = g[STATE_KEY] as { enabled: boolean } | undefined;
+	let s = g[STATE_KEY] as GlobalState | undefined;
 	if (!s) {
 		s = { enabled: true };
 		g[STATE_KEY] = s;
@@ -171,11 +179,12 @@ export default function ompChatbox(pi: ExtensionAPI) {
 
 	// ---- pieces -------------------------------------------------------------
 
+	const bandColor = () => (theme()?.appearance === "light" ? config.bandColorLight : config.bandColor);
 	const paint = () => ({
 		fg,
 		border: (s: string) => s,
-		bandBg: bgSgr(config.bandColor, colorMode()),
-		bandFg: fgSgr(config.bandColor, colorMode()),
+		bandBg: bgSgr(bandColor(), colorMode()),
+		bandFg: fgSgr(bandColor(), colorMode()),
 	});
 
 	const host: ChatboxHost = {
@@ -184,7 +193,7 @@ export default function ompChatbox(pi: ExtensionAPI) {
 		colorMode,
 		cwd: () => ctx?.cwd ?? process.cwd(),
 		topBorder(width, border, scrollHint) {
-			const key = `${width}|${barVersion}|${border("─")}|${scrollHint ?? ""}|${theme()?.name ?? ""}|${colorMode()}`;
+			const key = `${width}|${barVersion}|${border("─")}|${scrollHint ?? ""}|${theme()?.name ?? ""}|${theme()?.appearance ?? ""}|${colorMode()}`;
 			if (topCache?.key === key) return topCache.value;
 			const value = renderTopBorder(bar, icons, { ...paint(), border }, width, {
 				segments: config.segments,
@@ -285,6 +294,21 @@ export default function ompChatbox(pi: ExtensionAPI) {
 			editor = ed;
 			tui = t;
 		},
+		stashDraft(text) {
+			const state = globalState();
+			state.stash = text.trim() ? text : undefined;
+			state.stashAt = Date.now();
+		},
+	};
+
+	/** Put back a draft stashed before `/reload` or `/chatbox`, if the editor is empty. */
+	const restoreStash = (c: ExtensionContext, plain: boolean) => {
+		const state = globalState();
+		const stash = state.stash;
+		const fresh = Date.now() - (state.stashAt ?? 0) < 10 * 60 * 1000;
+		state.stash = undefined;
+		if (!stash || !fresh || c.ui.getEditorText().trim()) return;
+		c.ui.setEditorText(plain ? expandToPlain(stash) : stash);
 	};
 
 	const cardsHost: CardsHost = {
@@ -363,7 +387,10 @@ export default function ompChatbox(pi: ExtensionAPI) {
 		refreshModel();
 		refreshUsage();
 		void refreshGit();
-		if (globalState().enabled) install(c);
+		if (globalState().enabled) {
+			install(c);
+			restoreStash(c, false);
+		} else restoreStash(c, true);
 	});
 
 	pi.on("session_shutdown", async () => {
@@ -471,20 +498,31 @@ export default function ompChatbox(pi: ExtensionAPI) {
 				return;
 			}
 			ctx = c;
-			const arg = args.trim().toLowerCase();
+			// Text after on/off (a draft below the command) goes back into the editor.
+			const m = /^\s*(\S*)\s?([\s\S]*)$/.exec(args) ?? ["", "", ""];
+			const arg = m[1]!.toLowerCase();
+			const rest = m[2]!;
 			const state = globalState();
 			const want = arg === "on" ? true : arg === "off" ? false : arg === "" ? !state.enabled : undefined;
 			if (want === undefined) {
 				c.ui.notify("Usage: /chatbox on|off", "warning");
 				return;
 			}
+			const keepDraft = () => {
+				if (rest.trim() && !c.ui.getEditorText().trim()) {
+					globalState().stash = undefined;
+					c.ui.setEditorText(rest);
+				} else restoreStash(c, !globalState().enabled);
+			};
 			if (want === state.enabled && (want ? editor !== undefined : editor === undefined)) {
+				keepDraft();
 				c.ui.notify(`Chatbox is already ${want ? "on" : "off"}`, "info");
 				return;
 			}
 			state.enabled = want;
 			if (want) install(c);
 			else uninstall(c);
+			keepDraft();
 			c.ui.notify(`Chatbox ${want ? "on" : "off"}`, "info");
 		},
 	});

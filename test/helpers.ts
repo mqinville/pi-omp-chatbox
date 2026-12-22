@@ -11,12 +11,16 @@ export function fakeTui(rows = 40): TUI {
 	} as unknown as TUI;
 }
 
-export function makeHost(overrides: Partial<ChatboxHost> = {}): ChatboxHost & { notes: string[]; menus: string[] } {
+export function makeHost(
+	overrides: Partial<ChatboxHost> = {},
+): ChatboxHost & { notes: string[]; menus: string[]; stashed: string[] } {
 	const notes: string[] = [];
 	const menus: string[] = [];
+	const stashed: string[] = [];
 	const host = {
 		notes,
 		menus,
+		stashed,
 		icons: () => NERD,
 		config: () => DEFAULT_CONFIG,
 		colorMode: () => "truecolor",
@@ -33,9 +37,12 @@ export function makeHost(overrides: Partial<ChatboxHost> = {}): ChatboxHost & { 
 		commandSource: () => undefined,
 		prepareImage: (_a: Attachment) => {},
 		attach: () => {},
+		stashDraft: (text: string) => {
+			stashed.push(text);
+		},
 		...overrides,
 	};
-	return host as ChatboxHost & { notes: string[]; menus: string[] };
+	return host as ChatboxHost & { notes: string[]; menus: string[]; stashed: string[] };
 }
 
 export function makeEditor(host = makeHost(), rows = 40): ChatboxEditor {

@@ -59,7 +59,9 @@ export interface ChipStyler {
 /** Replace recorded pastes and `[Image #N]` in a user message by chips. */
 export function collapseMessage(markdown: string, records: readonly PasteRecord[], style: ChipStyler): string {
 	let out = markdown;
-	for (const r of records) {
+	// Longest first: a wrapped block contains the same text as an inline paste of it.
+	const ordered = [...records].sort((a, b) => b.len - a.len);
+	for (const r of ordered) {
 		if (r.len === 0 || out.length < r.len) continue;
 		let from = 0;
 		for (;;) {

@@ -6,8 +6,10 @@ export type SegmentId = "pi" | "model" | "path" | "git" | "billing";
 
 export interface ChatboxConfig {
 	icons: IconSetName;
-	/** Background of the status band, `#rrggbb`. */
+	/** Background of the status band with dark themes, `#rrggbb`. */
 	bandColor: string;
+	/** Background of the status band with light themes, `#rrggbb`. */
+	bandColorLight: string;
 	/** Segments shown in the band, in this order. */
 	segments: SegmentId[];
 	/** A paste longer than this many lines becomes a chip. */
@@ -27,6 +29,7 @@ export const DEFAULT_SEGMENTS: SegmentId[] = ["pi", "model", "path", "git", "bil
 export const DEFAULT_CONFIG: ChatboxConfig = {
 	icons: "nerd",
 	bandColor: "#16191d",
+	bandColorLight: "#dfe2e7",
 	segments: DEFAULT_SEGMENTS,
 	chipLines: 10,
 	chipChars: 1000,
@@ -58,6 +61,10 @@ export function parseConfig(raw: unknown): { config: ChatboxConfig; warnings: st
 	if (r.bandColor !== undefined) {
 		if (typeof r.bandColor === "string" && HEX.test(r.bandColor)) config.bandColor = r.bandColor;
 		else warnings.push("bandColor must look like #rrggbb");
+	}
+	if (r.bandColorLight !== undefined) {
+		if (typeof r.bandColorLight === "string" && HEX.test(r.bandColorLight)) config.bandColorLight = r.bandColorLight;
+		else warnings.push("bandColorLight must look like #rrggbb");
 	}
 	if (r.segments !== undefined) {
 		const known = new Set<string>(DEFAULT_SEGMENTS);
