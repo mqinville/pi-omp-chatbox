@@ -1,0 +1,13 @@
+node_modules/
+.DS_Store
+*.log
+# Personal files never belong in this public repo
+omp-chatbox.json
+screenshots/
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+pastes/
+.env*
