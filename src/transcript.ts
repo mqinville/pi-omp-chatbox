@@ -56,9 +56,28 @@ export interface ChipStyler {
 	image(n: number): string;
 }
 
+const IMAGE_NOTE = /^\[Image: original \d+x\d+, displayed at \d+x\d+\. Multiply coordinates by \d+(?:\.\d+)? to map to original image\.\]$|^\[Image converted from \S+ to \S+\.\]$/;
+
+/**
+ * Drop the notes pi appends after resizing/converting prompt images. pi adds them
+ * as `text + "\n\n" + notes.join("\n")`, so only a trailing block made of nothing
+ * but such notes, in a message with image chips, and no more notes than images
+ * (at most one resize + one conversion each) is removed. Display only.
+ */
+export function stripImageNotes(markdown: string): string {
+	const images = markdown.match(/\[Image #\d+\]/g)?.length ?? 0;
+	if (images === 0) return markdown;
+	const body = markdown.replace(/\s+$/, "");
+	const cut = body.lastIndexOf("\n\n");
+	if (cut < 0) return markdown;
+	const notes = body.slice(cut + 2).split("\n");
+	if (notes.length > images * 2 || !notes.every((l) => IMAGE_NOTE.test(l))) return markdown;
+	return body.slice(0, cut);
+}
+
 /** Replace recorded pastes and `[Image #N]` in a user message by chips. */
 export function collapseMessage(markdown: string, records: readonly PasteRecord[], style: ChipStyler): string {
-	let out = markdown;
+	let out = stripImageNotes(markdown);
 	// Longest first: a wrapped block contains the same text as an inline paste of it.
 	const ordered = [...records].sort((a, b) => b.len - a.len);
 	for (const r of ordered) {

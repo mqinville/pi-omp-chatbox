@@ -33,7 +33,7 @@ import {
 } from "../src/statusbar.ts";
 import { chipColor } from "../src/style.ts";
 import { Thumbnails } from "../src/thumbs.ts";
-import { collapseMessage, makeRecord } from "../src/transcript.ts";
+import { collapseMessage, makeRecord, stripImageNotes } from "../src/transcript.ts";
 import { stripAnsi } from "./helpers.ts";
 
 const LIMITS = { chipLines: 10, chipChars: 1000, menuLines: 100, autoFileLines: 2000 };
@@ -271,6 +271,21 @@ test("transcript: pastes collapse to chips, images to image chips", () => {
 		"a wrapped copy of an inline paste collapses as the wrapped chip",
 	);
 	assert.equal(collapseMessage("unrelated", records, { paste: () => "", image: () => "" }), "unrelated");
+});
+
+test("transcript: pi's trailing image resize notes are hidden, look-alikes are kept", () => {
+	const note = "[Image: original 2746x1682, displayed at 2000x1225. Multiply coordinates by 1.37 to map to original image.]";
+	const conv = "[Image converted from image/bmp to image/png.]";
+	assert.equal(stripImageNotes(`[Image #1] What about this?\n\n${note}`), "[Image #1] What about this?");
+	assert.equal(stripImageNotes(`[Image #1] a [Image #2]\n\n${conv}\n${note}\n${note}\n`), "[Image #1] a [Image #2]");
+	// No image chips: user text, kept.
+	assert.equal(stripImageNotes(`hi\n\n${note}`), `hi\n\n${note}`);
+	// Not trailing, not its own block, or mixed with other text: kept.
+	assert.equal(stripImageNotes(`[Image #1]\n\n${note}\n\nmore`), `[Image #1]\n\n${note}\n\nmore`);
+	assert.equal(stripImageNotes(`[Image #1] ${note}`), `[Image #1] ${note}`);
+	assert.equal(stripImageNotes(`[Image #1]\n\nsee\n${note}`), `[Image #1]\n\nsee\n${note}`);
+	// More notes than one image can produce: kept.
+	assert.equal(stripImageNotes(`[Image #1]\n\n${note}\n${note}\n${note}`), `[Image #1]\n\n${note}\n${note}\n${note}`);
 });
 
 test("config: defaults, valid overrides, warnings", () => {
